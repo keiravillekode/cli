@@ -107,13 +107,11 @@ func (c *CLI) Upgrade() error {
 		return fmt.Errorf("unable to upgrade: OS %s ARCH %s", OS, ARCH)
 	}
 
-	buildName := fmt.Sprintf("%s-%s", OS, ARCH)
-	if BuildARCH == "arm" {
-		if BuildARM == "" {
-			return fmt.Errorf("unable to upgrade: arm version not found")
-		}
-		buildName = fmt.Sprintf("%s-v%s", buildName, BuildARM)
+	// The ARM version isn't available at runtime, so it is set during the build.
+	if runtime.GOARCH == "arm" && BuildARM == "" {
+		return fmt.Errorf("unable to upgrade: arm version not found")
 	}
+	buildName := archiveName(OS, ARCH, BuildARM)
 
 	var downloadRC *bytes.Reader
 	for _, a := range c.LatestRelease.Assets {
@@ -128,7 +126,7 @@ func (c *CLI) Upgrade() error {
 		}
 	}
 	if downloadRC == nil {
-		return fmt.Errorf("no executable found for %s/%s%s", BuildOS, BuildARCH, BuildARM)
+		return fmt.Errorf("no executable found for %s", buildName)
 	}
 
 	bin, err := extractBinary(downloadRC, OS)
@@ -138,6 +136,17 @@ func (c *CLI) Upgrade() error {
 	defer bin.Close()
 
 	return update.Apply(bin, update.Options{})
+}
+
+// archiveName is the part of a release archive's file name that identifies
+// the platform it was built for. It must agree with archives.name_template
+// in .goreleaser.yml.
+func archiveName(os, arch, arm string) string {
+	name := fmt.Sprintf("%s-%s", os, arch)
+	if arm != "" {
+		name = fmt.Sprintf("%sv%s", name, arm)
+	}
+	return name
 }
 
 func (c *CLI) fetchLatestRelease() error {

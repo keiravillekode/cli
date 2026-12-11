@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,9 +22,11 @@ func TestReleaseBuildsAreUpgradable(t *testing.T) {
 
 	var config struct {
 		Builds []struct {
-			ID     string   `yaml:"id"`
-			Goos   []string `yaml:"goos"`
-			Goarch []string `yaml:"goarch"`
+			ID      string   `yaml:"id"`
+			Goos    []string `yaml:"goos"`
+			Goarch  []string `yaml:"goarch"`
+			Goarm   []string `yaml:"goarm"`
+			Ldflags []string `yaml:"ldflags"`
 		} `yaml:"builds"`
 	}
 	require.NoError(t, yaml.Unmarshal(data, &config))
@@ -52,6 +55,9 @@ func TestReleaseBuildsAreUpgradable(t *testing.T) {
 		for _, goarch := range build.Goarch {
 			assert.Equal(t, archiveArch(goarch), archMap[goarch], "archMap[%q]", goarch)
 		}
+		// Upgrade can only choose between the arm archives if the build records its ARM version.
+		assert.NotEmpty(t, build.Goarm)
+		assert.Contains(t, build.Ldflags, "-X github.com/exercism/cli/cli.BuildARM={{ .Arm }}")
 	}
 	assert.True(t, found, "release-build not found in .goreleaser.yml")
 }
@@ -124,4 +130,41 @@ func TestIsUpToDateWithoutRelease(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, ok)
 	assert.NotNil(t, c.LatestRelease)
+}
+
+func TestArchiveName(t *testing.T) {
+	// Asset names taken from the v3.5.9 release.
+	assets := []string{
+		"exercism-3.5.9-linux-arm64.tar.gz",
+		"exercism-3.5.9-linux-armv5.tar.gz",
+		"exercism-3.5.9-linux-armv6.tar.gz",
+		"exercism-3.5.9-linux-i386.tar.gz",
+		"exercism-3.5.9-linux-x86_64.tar.gz",
+	}
+
+	testCases := []struct {
+		goarch   string
+		arm      string
+		expected string
+	}{
+		{goarch: "arm64", expected: "exercism-3.5.9-linux-arm64.tar.gz"},
+		{goarch: "arm", arm: "5", expected: "exercism-3.5.9-linux-armv5.tar.gz"},
+		{goarch: "arm", arm: "6", expected: "exercism-3.5.9-linux-armv6.tar.gz"},
+		{goarch: "386", expected: "exercism-3.5.9-linux-i386.tar.gz"},
+		{goarch: "amd64", expected: "exercism-3.5.9-linux-x86_64.tar.gz"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.goarch+tc.arm, func(t *testing.T) {
+			name := archiveName(osMap["linux"], archMap[tc.goarch], tc.arm)
+
+			var matches []string
+			for _, asset := range assets {
+				if strings.Contains(asset, name) {
+					matches = append(matches, asset)
+				}
+			}
+			assert.Equal(t, []string{tc.expected}, matches)
+		})
+	}
 }

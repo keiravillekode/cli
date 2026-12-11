@@ -12,6 +12,10 @@ builds:
       - -trimpath # removes file system paths from compiled executable
     ldflags:
       - "-s -w" # strip debug symbols and DWARF debugging info
+      # record the build target, used by the upgrade and troubleshoot commands
+      - -X github.com/exercism/cli/cli.BuildOS={{ .Os }}
+      - -X github.com/exercism/cli/cli.BuildARCH={{ .Arch }}
+      - -X github.com/exercism/cli/cli.BuildARM={{ .Arm }}
     goos:
       - darwin
       - linux
@@ -42,6 +46,10 @@ builds:
       - -trimpath # removes file system paths from compiled executable
     ldflags:
       - "-s -w" # strip debug symbols and DWARF debugging info
+      # record the build target, used by the upgrade and troubleshoot commands
+      - -X github.com/exercism/cli/cli.BuildOS={{ .Os }}
+      - -X github.com/exercism/cli/cli.BuildARCH={{ .Arch }}
+      - -X github.com/exercism/cli/cli.BuildARM={{ .Arm }}
     goos:
       - windows
     goarch:
