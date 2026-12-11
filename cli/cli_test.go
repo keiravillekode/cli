@@ -4,10 +4,57 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
+
+// TestReleaseBuildsAreUpgradable checks that every OS and architecture we
+// release for is known to Upgrade, and is mapped to the name used in the
+// release archives (see archives.name_template in .goreleaser.yml).
+func TestReleaseBuildsAreUpgradable(t *testing.T) {
+	data, err := os.ReadFile("../.goreleaser.yml")
+	require.NoError(t, err)
+
+	var config struct {
+		Builds []struct {
+			ID     string   `yaml:"id"`
+			Goos   []string `yaml:"goos"`
+			Goarch []string `yaml:"goarch"`
+		} `yaml:"builds"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &config))
+
+	archiveArch := func(goarch string) string {
+		switch goarch {
+		case "amd64":
+			return "x86_64"
+		case "386":
+			return "i386"
+		}
+		return goarch
+	}
+
+	found := false
+	for _, build := range config.Builds {
+		if build.ID != "release-build" {
+			continue
+		}
+		found = true
+		assert.NotEmpty(t, build.Goos)
+		assert.NotEmpty(t, build.Goarch)
+		for _, goos := range build.Goos {
+			assert.Equal(t, goos, osMap[goos], "osMap[%q]", goos)
+		}
+		for _, goarch := range build.Goarch {
+			assert.Equal(t, archiveArch(goarch), archMap[goarch], "archMap[%q]", goarch)
+		}
+	}
+	assert.True(t, found, "release-build not found in .goreleaser.yml")
+}
 
 func TestIsUpToDate(t *testing.T) {
 	testCases := []struct {
